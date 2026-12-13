@@ -134,6 +134,49 @@ public class HandlerMappingIntrospectorTests {
 		}
 	}
 
+	@ParameterizedTest
+	@ValueSource(booleans = {true, false})
+	void getMatchableWithPatternWithoutLeadingSlash(boolean usePathPatterns) throws Exception {
+
+		TestPathPatternParser parser = new TestPathPatternParser();
+
+		GenericWebApplicationContext context = new GenericWebApplicationContext();
+		context.registerBean("mapping", SimpleUrlHandlerMapping.class, () -> {
+			SimpleUrlHandlerMapping mapping = new SimpleUrlHandlerMapping();
+			mapping.setPatternParser(usePathPatterns ? parser : null);
+			mapping.setUrlMap(Collections.singletonMap("/path/*", new Object()));
+			return mapping;
+		});
+		context.refresh();
+
+		MockHttpServletRequest request = new MockHttpServletRequest("GET", "/path/123");
+		MatchableHandlerMapping mapping = initIntrospector(context).getMatchableHandlerMapping(request);
+
+		assertThat(mapping).isNotNull();
+		assertThat(mapping.match(request, "path/*")).isNotNull();
+		assertThat(mapping.match(request, "p*/*")).isNotNull();
+		assertThat(mapping.match(request, "b*/*")).isNull();
+
+		if (usePathPatterns) {
+			assertThat(parser.getParsedPatterns()).containsExactly("/path/*", "/path/*", "/p*/*", "/b*/*");
+		}
+	}
+
+	@Test
+	void getMatchableWithRequestMappingAndPatternWithoutLeadingSlash() throws Exception {
+		AnnotationConfigWebApplicationContext context = new AnnotationConfigWebApplicationContext();
+		context.register(TestConfig.class);
+		context.refresh();
+
+		MockHttpServletRequest request = new MockHttpServletRequest("POST", "/path");
+		MatchableHandlerMapping mapping = initIntrospector(context).getMatchableHandlerMapping(request);
+
+		assertThat(mapping).isNotNull();
+		assertThat(mapping.match(request, "/path")).isNotNull();
+		assertThat(mapping.match(request, "path")).isNotNull();
+		assertThat(mapping.match(request, "other")).isNull();
+	}
+
 	@Test
 	void getMatchableWhereHandlerMappingDoesNotImplementMatchableInterface() {
 		StaticWebApplicationContext cxt = new StaticWebApplicationContext();
